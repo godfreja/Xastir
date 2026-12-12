@@ -1451,6 +1451,36 @@ static int test_multi_port(void)
   TEST_PASS("each port gets its own correctly framed copy");
 }
 
+/*
+ * Verifies: A timestamped weather posit (station type 5) reaches every port
+ *           as the identical info field, framed per port, and the timestamp
+ *           is the weather sample time.
+ * Source:   [APRS101 ch.6, ch.12]. Framing per [TNC2], [APRSIS], [KISS],
+ *           [AX25], [AGWPE].
+ */
+static int test_multi_port_wx_zulu(void)
+{
+  const char *info = "@050608z4722.94N/12244.18W_" WX;
+
+  output_station_type = OUTPUT_STATION_TYPE_WEATHER_ZULU;
+  my_symbol = '_';
+  h_set_wx(WX, h_clock() - 3600);
+  h_add_port(0, DEVICE_SERIAL_TNC, DEVICE_UP, H_TX_ON);
+  h_add_port(1, DEVICE_NET_STREAM, DEVICE_UP, H_TX_ON);
+  h_add_port(2, DEVICE_SERIAL_KISS_TNC, DEVICE_UP, H_TX_ON);
+  h_set_paths(2, "WIDE2-2", NULL, NULL, NULL);
+  h_add_port(3, DEVICE_NET_AGWPE, DEVICE_UP, H_TX_ON);
+  h_set_paths(3, "WIDE1-1", NULL, NULL, NULL);
+  output_my_aprs_data();
+  if (expect_tnc(0, "WIDE1-1,WIDE2-1", info)) return 1;
+  if (expect_net(1, info)) return 1;
+  if (expect_kiss(2, H_CALL ">" H_TOCALL ",WIDE2-2", info)) return 1;
+  if (expect_agwpe(3, "WIDE1-1", info)) return 1;
+  H_ASSERT_INT(4, h_display_n, "one display line per port");
+  TEST_ASSERT(h_wx_calls >= 1, "wx_tx_data1 consulted");
+  TEST_PASS("each port gets the same timestamped weather info field");
+}
+
 /* Five ports in mixed states, so each skipped port sits next to a working
  * one: 0 TNC down, 1 TNC working (default path), 2 NET transmit off,
  * 3 KISS working (WIDE2-2), 4 TNC transmit off. The skipped TNC ports use
@@ -1752,6 +1782,7 @@ int main(int argc, char *argv[])
     {"rotation_agwpe", test_rotation_agwpe},
     {"agwpe_radio_port", test_agwpe_radio_port},
     {"multi_port", test_multi_port},
+    {"multi_port_wx_zulu", test_multi_port_wx_zulu},
     {"mixed_port_states", test_mixed_port_states},
     {"quirk_tnc_log_path_from_skipped_port", test_quirk_tnc_log_path_from_skipped_port},
     {"display_tnc", test_display_tnc},
